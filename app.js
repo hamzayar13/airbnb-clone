@@ -63,9 +63,18 @@ app.use("/uploads", express.static(path.join(rootDir, "uploads")));
 app.use("/host/uploads", express.static(path.join(rootDir, "uploads")));
 app.use("/homes/uploads", express.static(path.join(rootDir, "uploads")));
 
+// Read the session secret from the environment. The old hardcoded value is only
+// a fallback so existing deployments keep working until SESSION_SECRET is set.
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
+  console.warn(
+    "SESSION_SECRET is not set. Falling back to an insecure default; set SESSION_SECRET in your environment.",
+  );
+}
+
 app.use(
   session({
-    secret: "airbnb-mysql-secret-key",
+    secret: sessionSecret || "airbnb-mysql-secret-key",
     resave: false,
     saveUninitialized: false,
   }),
