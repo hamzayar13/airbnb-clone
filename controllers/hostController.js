@@ -1,6 +1,6 @@
 const Home = require("../models/home");
 const Booking = require("../models/booking");
-const fs = require("fs");
+const { photoPath, removePhoto } = require("../utils/upload");
 
 exports.getAddHome = (req, res, next) => {
   res.render("host/edit-home", {
@@ -60,7 +60,7 @@ exports.postAddHome = async (req, res, next) => {
     if (!hostId) return res.status(401).send("Not authenticated");
     if (!req.file) return res.status(422).send("No image provided");
 
-    const photo = req.file.path;
+    const photo = photoPath(req.file);
 
     await Home.create({
       houseName,
@@ -84,17 +84,14 @@ exports.postEditHome = async (req, res, next) => {
     const existingHome = await Home.findById(id);
 
     if (!existingHome || existingHome.host_id != req.session.user?.id) {
+      if (req.file) removePhoto(photoPath(req.file));
       return res.redirect("/host/host-home-list");
     }
 
     let newPhoto = null;
     if (req.file) {
-      if (existingHome && existingHome.photo) {
-        fs.unlink(existingHome.photo, (err) => {
-          if (err) console.log("Error deleting old photo:", err);
-        });
-      }
-      newPhoto = req.file.path;
+      removePhoto(existingHome.photo);
+      newPhoto = photoPath(req.file);
     }
 
     await Home.update(id, {
@@ -122,11 +119,7 @@ exports.postDeleteHome = async (req, res, next) => {
 
     await Home.deleteById(homeId);
 
-    if (home && home.photo) {
-      fs.unlink(home.photo, (err) => {
-        if (err) console.log("Error deleting photo:", err);
-      });
-    }
+    removePhoto(home.photo);
 
     res.redirect("/host/host-home-list");
   } catch (err) {

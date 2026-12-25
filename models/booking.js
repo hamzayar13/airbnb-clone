@@ -25,8 +25,10 @@ const findById = async (bookingId) => {
   return rows[0] || null;
 };
 
-// Create a new booking
-const create = async ({
+// Create a booking only if the dates are still free. Returns the new id, or null.
+// Locking the property row makes simultaneous requests for it wait for each other,
+// so two guests can never both get the same dates.
+const createIfFree = async ({
   property_id,
   guest_id,
   check_in_date,
@@ -34,26 +36,43 @@ const create = async ({
   total_price,
   status,
 }) => {
-  const [result] = await db.query(
-    `INSERT INTO bookings (property_id, guest_id, check_in_date, check_out_date, total_price, status) 
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      property_id,
-      guest_id,
-      check_in_date,
-      check_out_date,
-      total_price,
-      status || "confirmed",
-    ],
-  );
-  return result.insertId;
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.query("SELECT id FROM homes WHERE id = ? FOR UPDATE", [property_id]);
+    const [clash] = await connection.query(
+      `SELECT booking_id FROM bookings
+       WHERE property_id = ?
+         AND status != 'cancelled'
+         AND check_in_date  < ?
+         AND check_out_date > ?
+       LIMIT 1`,
+      [property_id, check_out_date, check_in_date],
+    );
+    if (clash.length > 0) {
+      await connection.rollback();
+      return null;
+    }
+    const [result] = await connection.query(
+      `INSERT INTO bookings (property_id, guest_id, check_in_date, check_out_date, total_price, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [property_id, guest_id, check_in_date, check_out_date, total_price, status || "confirmed"],
+    );
+    await connection.commit();
+    return result.insertId;
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
 };
 
-// Cancel a booking
-const cancel = async (bookingId) => {
+// Cancel a booking. Only the guest who made it can.
+const cancel = async (bookingId, guestId) => {
   await db.query(
-    "UPDATE bookings SET status = 'cancelled' WHERE booking_id = ?",
-    [bookingId],
+    "UPDATE bookings SET status = 'cancelled' WHERE booking_id = ? AND guest_id = ?",
+    [bookingId, guestId],
   );
 };
 
@@ -71,17 +90,4 @@ const findByHostId = async (hostId) => {
   return rows;
 };
 
-// Check if a property already has an active (non-cancelled) booking that overlaps the requested dates
-const hasDateConflict = async (property_id, check_in_date, check_out_date) => {
-  const [rows] = await db.query(
-    `SELECT booking_id FROM bookings
-     WHERE property_id = ?
-       AND status != 'cancelled'
-       AND check_in_date  < ?
-       AND check_out_date > ?`,
-    [property_id, check_out_date, check_in_date]
-  );
-  return rows.length > 0;
-};
-
-module.exports = { findByGuestId, findByHostId, findById, create, cancel, hasDateConflict };
+module.exports = { findByGuestId, findByHostId, findById, createIfFree, cancel };

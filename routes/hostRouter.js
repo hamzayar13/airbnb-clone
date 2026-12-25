@@ -4,6 +4,7 @@ const hostRouter = express.Router();
 
 // Local Module
 const hostController = require("../controllers/hostController");
+const { uploadPhoto } = require("../utils/upload");
 
 // Middleware: Protect all host routes - only hosts can access
 hostRouter.use((req, res, next) => {
@@ -21,11 +22,11 @@ hostRouter.use((req, res, next) => {
 });
 
 hostRouter.get("/add-home", hostController.getAddHome);
-hostRouter.post("/add-home", hostController.postAddHome);
+hostRouter.post("/add-home", uploadPhoto, hostController.postAddHome);
 hostRouter.get("/host-home-list", hostController.getHostHomes);
 hostRouter.get("/reservations", hostController.getReservations);
 hostRouter.get("/edit-home/:homeId", hostController.getEditHome);
-hostRouter.post("/edit-home", hostController.postEditHome);
+hostRouter.post("/edit-home", uploadPhoto, hostController.postEditHome);
 hostRouter.post("/delete-home/:homeId", hostController.postDeleteHome);
 
 module.exports = hostRouter;

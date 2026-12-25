@@ -1,12 +1,12 @@
 require("dotenv").config();
 
-// Core Module
+// Core Modules
+const crypto = require("crypto");
 const path = require("path");
 
 // External Modules
 const express = require("express");
 const session = require("express-session");
-const multer = require("multer");
 
 // Local Modules
 const storeRouter = require("./routes/storeRouter");
@@ -15,59 +15,31 @@ const authRouter = require("./routes/authRouter");
 const rootDir = require("./utils/pathUtil");
 const errorsController = require("./controllers/errors");
 
-const fs = require("fs");
-
-if (!fs.existsSync("uploads")) {
-  fs.mkdirSync("uploads");
-}
-
 const app = express();
 
 app.set("view engine", "ejs");
-app.set("views", "views");
-
-const randomString = (length) => {
-  const characters = "abcdefghijklmnopqrstuvwxyz";
-  let result = "";
-  for (let i = 0; i < length; i++) {
-    result += characters.charAt(Math.floor(Math.random() * characters.length));
-  }
-  return result;
-};
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, "uploads/");
-  },
-  filename: (req, file, cb) => {
-    cb(null, randomString(10) + "-" + file.originalname);
-  },
-});
-
-const fileFilter = (req, file, cb) => {
-  if (
-    file.mimetype === "image/png" ||
-    file.mimetype === "image/jpg" ||
-    file.mimetype === "image/jpeg"
-  ) {
-    cb(null, true);
-  } else {
-    cb(new Error("Only JPG, JPEG, and PNG files are allowed"));
-  }
-};
+app.set("views", path.join(rootDir, "views"));
+app.set("trust proxy", 1); // hosted behind one proxy (Railway, Render)
 
 app.use(express.urlencoded({ extended: false }));
-app.use(multer({ storage, fileFilter }).single("photo"));
 app.use(express.static(path.join(rootDir, "public")));
 app.use("/uploads", express.static(path.join(rootDir, "uploads")));
 app.use("/host/uploads", express.static(path.join(rootDir, "uploads")));
 app.use("/homes/uploads", express.static(path.join(rootDir, "uploads")));
 
+if (!process.env.SESSION_SECRET) {
+  console.warn(
+    "SESSION_SECRET is not set: using a random one, so logins end when the server restarts.",
+  );
+}
+
 app.use(
   session({
-    secret: "airbnb-mysql-secret-key",
+    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
     resave: false,
     saveUninitialized: false,
+    // "lax" also stops other sites from submitting forms as a logged-in user.
+    cookie: { httpOnly: true, sameSite: "lax", secure: "auto" },
   }),
 );
 
@@ -88,9 +60,14 @@ app.use("/host", (req, res, next) => {
 app.use("/host", hostRouter);
 
 app.use(errorsController.pageNotFound);
+app.use(errorsController.serverError);
 
 const PORT = process.env.PORT || 3003;
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

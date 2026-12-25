@@ -104,7 +104,7 @@ airbnb-clone/
 
 ### Prerequisites
 
-- **Node.js** (v14 or higher)
+- **Node.js** (v20 or higher)
 - **MySQL** (v5.7 or higher)
 - **npm** or **yarn**
 
@@ -139,25 +139,14 @@ Create a `.env` file in the root directory:
 DB_HOST=localhost
 DB_USER=root
 DB_PASSWORD=your_password
-DB_NAME=airbnb_db
+DB_NAME="Airbnb project"
 DB_PORT=3306
+SESSION_SECRET=any_long_random_text
 ```
 
 ### Database Connection
 
-Edit `utils/databaseUtil.js` to configure database credentials:
-
-```javascript
-const db = require("mysql2/promise").createPool({
-  host: "localhost",
-  user: "root",
-  password: "your_password",
-  database: "airbnb_db",
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
-```
+`utils/databaseUtil.js` reads these values from `.env`, so there is nothing to edit in the code.
 
 ---
 
@@ -166,16 +155,24 @@ const db = require("mysql2/promise").createPool({
 ### Development Mode (with auto-reload)
 
 ```bash
-npm start
+npm run dev
 ```
 
 ### Production Mode
 
 ```bash
-node app.js
+npm start
 ```
 
 The application will be available at: **http://localhost:3003**
+
+### Tests
+
+The tests run the real app against a MySQL server. They create a temporary database and drop it afterwards.
+
+```bash
+TEST_DB_HOST=127.0.0.1 TEST_DB_USER=root TEST_DB_PASSWORD=your_password npm test
+```
 
 ---
 
@@ -190,7 +187,7 @@ The application will be available at: **http://localhost:3003**
 | POST   | `/login`  | User login        |
 | GET    | `/signup` | Signup page       |
 | POST   | `/signup` | User registration |
-| GET    | `/logout` | User logout       |
+| POST   | `/logout` | User logout       |
 
 ### Guest Routes
 
@@ -199,11 +196,12 @@ The application will be available at: **http://localhost:3003**
 | GET    | `/homes`                     | Browse all properties |
 | GET    | `/homes/:id`                 | View property details |
 | GET    | `/reserve/:id`               | Booking page          |
-| POST   | `/reserve/:id`               | Create booking        |
+| POST   | `/reserve`                   | Create booking        |
+| POST   | `/cancel-booking/:id`        | Cancel my booking     |
 | GET    | `/bookings`                  | View my bookings      |
 | GET    | `/favourites`                | View favorites        |
-| POST   | `/add-to-favourite/:id`      | Add to favorites      |
-| GET    | `/remove-from-favourite/:id` | Remove from favorites |
+| POST   | `/favourites`                | Add to favorites      |
+| POST   | `/favourites/delete/:id`     | Remove from favorites |
 
 ### Host Routes
 
@@ -212,9 +210,9 @@ The application will be available at: **http://localhost:3003**
 | GET    | `/host/add-home`       | Add property form   |
 | POST   | `/host/add-home`       | Create property     |
 | GET    | `/host/host-home-list` | View my properties  |
-| GET    | `/host/edit/:id`       | Edit property form  |
-| POST   | `/host/edit`           | Update property     |
-| GET    | `/host/delete/:id`     | Delete property     |
+| GET    | `/host/edit-home/:id`  | Edit property form  |
+| POST   | `/host/edit-home`      | Update property     |
+| POST   | `/host/delete-home/:id` | Delete property    |
 | GET    | `/host/reservations`   | View guest bookings |
 
 ---
@@ -224,7 +222,7 @@ The application will be available at: **http://localhost:3003**
 ### Users Table
 
 ```sql
-- user_id (INT, Primary Key, Auto Increment)
+- id (INT, Primary Key, Auto Increment)
 - firstName (VARCHAR)
 - lastName (VARCHAR)
 - email (VARCHAR, Unique)
@@ -238,11 +236,11 @@ The application will be available at: **http://localhost:3003**
 ```sql
 - id (INT, Primary Key, Auto Increment)
 - houseName (VARCHAR)
-- price (DOUBLE)
+- price (DECIMAL)
 - location (VARCHAR)
-- rating (DOUBLE)
+- rating (DECIMAL)
 - photo (VARCHAR)
-- description (LONGTEXT)
+- description (TEXT)
 - host_id (INT, Foreign Key → users.id)
 ```
 

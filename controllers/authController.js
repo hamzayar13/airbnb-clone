@@ -112,11 +112,12 @@ exports.postSignup = [
       await User.create({ firstName, lastName, email, password: hashedPassword, userType });
       res.redirect("/login");
     } catch (err) {
+      console.error(err);
       return res.status(500).render("auth/signup", {
         pageTitle: "Signup",
         currentPage: "signup",
         isLoggedIn: false,
-        errors: [err.message],
+        errors: ["Could not create the account. Please try again."],
         oldInput: { firstName, lastName, email, userType },
         user: {},
       });
@@ -129,33 +130,25 @@ exports.postLogin = async (req, res, next) => {
 
   try {
     const user = await User.findByEmail(email);
-    if (!user) {
-      return res.status(422).render("auth/login", {
-        pageTitle: "Login",
-        currentPage: "login",
-        isLoggedIn: false,
-        errors: ["User does not exist"],
-        oldInput: { email },
-        user: {},
-      });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = user && (await bcrypt.compare(password || "", user.password));
     if (!isMatch) {
+      // One message for both cases, so the form does not reveal who has an account
       return res.status(422).render("auth/login", {
         pageTitle: "Login",
         currentPage: "login",
         isLoggedIn: false,
-        errors: ["Invalid Password"],
+        errors: ["Incorrect email or password"],
         oldInput: { email },
         user: {},
       });
     }
 
-    req.session.isLoggedIn = true;
-    req.session.user = user; // user.id is the MySQL auto-increment id
-    req.session.save(() => {
-      res.redirect("/");
+    const { password: _hash, ...safeUser } = user; // keep the hash out of the session
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      req.session.isLoggedIn = true;
+      req.session.user = safeUser; // safeUser.id is the MySQL auto-increment id
+      req.session.save((err) => (err ? next(err) : res.redirect("/")));
     });
   } catch (err) {
     next(err);

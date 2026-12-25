@@ -2,6 +2,21 @@ const Home = require("../models/home");
 const User = require("../models/user");
 const Booking = require("../models/booking");
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Accepts only real YYYY-MM-DD dates ("2026-02-31" is refused).
+const parseDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
+  const date = new Date(value);
+  return !isNaN(date) && date.toISOString().slice(0, 10) === value ? date : null;
+};
+
+const countNights = (from, to) => {
+  const checkIn = parseDate(from);
+  const checkOut = parseDate(to);
+  return checkIn && checkOut ? Math.round((checkOut - checkIn) / DAY_MS) : null;
+};
+
 exports.getIndex = async (req, res, next) => {
   try {
     const registeredHomes = await Home.findAll();
@@ -158,22 +173,27 @@ exports.postBooking = async (req, res, next) => {
       return res.redirect("/host/host-home-list");
     }
 
-    // Calculate number of nights
-    const checkIn = new Date(check_in_date);
-    const checkOut = new Date(check_out_date);
-    const nights = (checkOut - checkIn) / (1000 * 60 * 60 * 24);
-
+    const nights = countNights(check_in_date, check_out_date);
+    if (nights === null) {
+      return res.status(400).send("Please choose valid check-in and check-out dates");
+    }
     if (nights <= 0) {
       return res.status(400).send("Check-out date must be after check-in date");
     }
+    // One day of slack, because the guest may be in an earlier time zone
+    if (new Date(check_in_date) < Date.now() - 2 * DAY_MS) {
+      return res.status(400).send("Check-in date is in the past");
+    }
 
-    // Check for overlapping bookings on this property
-    const conflict = await Booking.hasDateConflict(
-      homeId,
+    const bookingId = await Booking.createIfFree({
+      property_id: homeId,
+      guest_id: guestId,
       check_in_date,
       check_out_date,
-    );
-    if (conflict) {
+      total_price: nights * home.price,
+      status: "confirmed",
+    });
+    if (!bookingId) {
       return res.render("store/reserve", {
         home,
         pageTitle: "Book Property",
@@ -185,17 +205,6 @@ exports.postBooking = async (req, res, next) => {
       });
     }
 
-    const total_price = nights * home.price;
-
-    await Booking.create({
-      property_id: homeId,
-      guest_id: guestId,
-      check_in_date,
-      check_out_date,
-      total_price,
-      status: "confirmed",
-    });
-
     res.redirect("/bookings");
   } catch (err) {
     next(err);
@@ -205,7 +214,7 @@ exports.postBooking = async (req, res, next) => {
 exports.postCancelBooking = async (req, res, next) => {
   try {
     const bookingId = req.params.bookingId;
-    await Booking.cancel(bookingId);
+    await Booking.cancel(bookingId, req.session.user.id);
     res.redirect("/bookings");
   } catch (err) {
     next(err);
